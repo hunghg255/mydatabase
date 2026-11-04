@@ -1,0 +1,15 @@
+.{
+    .name = .mydatabase,
+    .version = "0.1.0",
+    .fingerprint = 0x37e24b7fc8253d45,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .myzig = .{ .path = "../myzig" },
+        .myzig_sqlite = .{ .path = "../myzig/plugins/sqlite" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}
