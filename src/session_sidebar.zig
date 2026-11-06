@@ -206,6 +206,7 @@ fn dropDialog(s: *Session, c: *ui.Context) void {
                 kind = t.kind;
             };
             const sql = c.print("DROP {s} {s}", .{ if (kind == .view) "VIEW" else "TABLE", s.env.conn.quoteIdent(c.alloc(), name) catch return });
+            s.env.stopCounts();
             if (s.env.exec(sql, &.{})) {
                 var i = s.tabs.items.len;
                 while (i > 0) {

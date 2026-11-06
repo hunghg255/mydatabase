@@ -260,4 +260,6 @@ test {
     _ = @import("row_details.zig");
     _ = @import("table_tab.zig");
     _ = @import("table_tab_test.zig");
+    _ = @import("table_load.zig");
+    _ = @import("table_load_test.zig");
 }

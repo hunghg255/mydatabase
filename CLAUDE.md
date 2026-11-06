@@ -150,6 +150,13 @@ A query tab's lower half is `query_results.zig`.
   key and keeps the row id for tables without one (Oracle's ROWID).
 - `Dialect.counts_slowly` skips count(*) until asked: `CountKind` says whether
   the total is counted, estimated or just what was seen.
+- Rows are read off the main thread by `table_load.zig`, on a connection of the
+  tab's own: the page first, shown as it arrives, then count(*). One read runs at
+  a time; a new one cancels it. `reload` returns before the rows are there, except
+  in headless runs and where `connect.canOpenTwice` is false. While a page is on
+  its way, `editable` is false so no edit lands on rows about to go.
+  A write on the main thread calls `Env.stopCounts` first: a SQLite file can't
+  commit under a reader. Those counts start again after it.
 
 **Structure**: `structure_edit.zig` builds DDL with `ddl.zig` (a SQLite
 rebuild, or `Dialect.ddl`'s way for the others) and always shows a review first.

@@ -395,7 +395,10 @@ pub const Session = struct {
         s.env.conn = conn;
         if (s.env.schema().len > 0) conn.useSchema(s.env.schema()) catch {};
         for (s.tabs.items) |t| switch (t) {
-            .table => |tt| tt.loaded = false,
+            .table => |tt| {
+                tt.loaded = false;
+                tt.dropConnection();
+            },
             .key => |k| k.loaded = false,
             .query => |q| q.dropConnection(),
             else => {},

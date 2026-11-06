@@ -153,6 +153,7 @@ pub const Importer = struct {
             return null;
         }
         const sql = std.fmt.allocPrint(a, "INSERT INTO {s} ({s}) VALUES ({s})", .{ env.conn.quoteIdent(a, im.table) catch return null, names.items, marks.items }) catch return null;
+        env.stopCounts();
         if (!env.exec("BEGIN", &.{})) {
             env.fail("Couldn't start a transaction");
             return null;

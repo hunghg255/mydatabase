@@ -257,7 +257,7 @@ pub fn changesBar(t: *TableTab, c: *ui.Context) void {
 /// Saves the changes, after a review when Safe Mode asks for one or many
 /// rows go.
 pub fn save(t: *TableTab) void {
-    if (!t.changes.dirty()) return;
+    if (!t.changes.dirty() or t.loading()) return;
     var arena: std.heap.ArenaAllocator = .init(t.env.gpa);
     defer arena.deinit();
     const stmts = statements(t, arena.allocator()) orelse return;
@@ -280,6 +280,8 @@ fn statements(t: *TableTab, a: std.mem.Allocator) ?[]const changes_mod.Statement
 /// the changes stay pending.
 pub fn saveNow(t: *TableTab) void {
     const env = t.env;
+    t.stopCount();
+    env.stopCounts();
     var arena: std.heap.ArenaAllocator = .init(env.gpa);
     defer arena.deinit();
     const a = arena.allocator();

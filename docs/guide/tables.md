@@ -91,6 +91,10 @@ Khi chọn nhiều ô, thanh dưới lưới hiện số ô, tổng, trung bình
 - Bật **One click shows a table in a tab the next click reuses** trong Preferences: một lần bấm mở tab tạm (chữ nghiêng), lần bấm tiếp theo thay thế tab đó. Bấm đúp để giữ lại. Tab đang có thay đổi chờ lưu không bị thay thế.
 - Thanh bên có mục **FAVORITES** và **RECENT**.
 
+## Bảng lớn
+
+Bảng mở ngay, dữ liệu được đọc ở nền: trang đầu hiện trước, tổng số dòng đếm sau, trong lúc đó thanh dưới ghi **counting…**. Mỗi tab bảng dùng thêm một kết nối riêng tới database để việc đọc không chặn cửa sổ.
+
 ## Oracle và bảng lớn
 
 Trên Oracle, app không tự chạy `count(*)`. Thanh dưới hiện ước tính từ thống kê (`~`) hoặc số dòng đã thấy (`+`), kèm nút **Count** khi bạn cần số chính xác.

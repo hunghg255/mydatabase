@@ -347,6 +347,7 @@ pub const Editor = struct {
     }
 
     fn run(e: *Editor, env: *Env) bool {
+        env.stopCounts();
         var in_tx = false;
         for (e.stmts.items) |s| {
             if (std.ascii.eqlIgnoreCase(s, "BEGIN")) in_tx = true;

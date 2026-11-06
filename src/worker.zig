@@ -6,7 +6,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const driver = @import("driver.zig");
 
-const mainthread = if (builtin.os.tag == .wasi) struct {
+pub const mainthread = if (builtin.os.tag == .wasi) struct {
     pub fn init() !void {}
     pub fn post(_: ?*anyopaque, _: *const fn (?*anyopaque) callconv(.c) void) bool {
         return false;

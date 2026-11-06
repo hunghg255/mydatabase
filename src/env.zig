@@ -40,6 +40,8 @@ pub const Env = struct {
     /// the connections tabs open use it too.
     schema_buf: [128]u8 = undefined,
     schema_len: usize = 0,
+    /// The session's table tabs (`TableTab.node`), main thread only.
+    table_tabs: std.DoublyLinkedList = .{},
 
     pub fn schema(e: *const Env) []const u8 {
         return e.schema_buf[0..e.schema_len];
@@ -124,6 +126,11 @@ pub const Env = struct {
 
     pub fn info(e: *Env, title: []const u8) void {
         _ = e.toasts.add(.{ .title = title, .kind = .success });
+    }
+
+    /// Stops what the table tabs count, before a write (`table_load.zig`).
+    pub fn stopCounts(e: *Env) void {
+        @import("table_load.zig").stopCounts(e);
     }
 
     /// Runs `sql` and records it in the history.

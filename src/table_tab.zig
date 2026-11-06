@@ -10,6 +10,7 @@ const Grid = @import("grid.zig").Grid;
 const grid_mod = @import("grid.zig");
 const edit = @import("table_edit.zig");
 const actions = @import("table_actions.zig");
+const load = @import("table_load.zig");
 const Changes = @import("changes.zig").Changes;
 const Structure = @import("structure_view.zig").Structure;
 const Exporter = @import("export_view.zig").Exporter;
@@ -21,34 +22,13 @@ const Picker = @import("fk_picker.zig").Picker;
 
 pub const row_id_column = "__rowid";
 
+/// How long a first read may take before placeholders show, in
+/// milliseconds: a table that opens at once shouldn't flash them.
+const slow_ms = 120;
+
 /// What `TableTab.total` is: the count, the statistics' guess, or the rows
 /// seen so far plus one when more may follow.
 pub const CountKind = enum { exact, estimate, unknown };
-
-/// What a page of `rows` from `offset` says about a total not counted: a page
-/// that isn't full ends the table, and a full one may have rows after it.
-fn totalAfterPage(kind: CountKind, total: usize, offset: usize, rows: usize, page_size: usize) struct { kind: CountKind, total: usize } {
-    const seen = offset + rows;
-    if (rows < page_size) return .{ .kind = .exact, .total = seen };
-    return switch (kind) {
-        .exact => .{ .kind = .exact, .total = @max(total, seen) },
-        else => .{ .kind = kind, .total = @max(total, seen + 1) },
-    };
-}
-
-test "a page corrects a total that wasn't counted" {
-    const one = totalAfterPage(.unknown, 0, 0, 200, 200);
-    try std.testing.expectEqual(CountKind.unknown, one.kind);
-    try std.testing.expectEqual(@as(usize, 201), one.total);
-    const low = totalAfterPage(.estimate, 100, 200, 200, 200);
-    try std.testing.expectEqual(CountKind.estimate, low.kind);
-    try std.testing.expectEqual(@as(usize, 401), low.total);
-    const high = totalAfterPage(.estimate, 1_000_000, 0, 200, 200);
-    try std.testing.expectEqual(@as(usize, 1_000_000), high.total);
-    const end = totalAfterPage(.estimate, 1_000_000, 400, 17, 200);
-    try std.testing.expectEqual(CountKind.exact, end.kind);
-    try std.testing.expectEqual(@as(usize, 417), end.total);
-}
 
 pub const TableTab = struct {
     env: *Env,
@@ -65,6 +45,22 @@ pub const TableTab = struct {
     count_kind: CountKind = .unknown,
     /// The next read counts the rows, for `Dialect.counts_slowly`.
     count_wanted: bool = false,
+    /// The next read moves in the same rows: the count stands.
+    keep_count: bool = false,
+    /// What reads the rows off the main thread (`table_load.zig`), and the
+    /// connection it uses, the tab's while nothing runs.
+    job: ?*load.Load = null,
+    conn: ?driver.Conn = null,
+    /// A read was asked for while one ran: it starts when that one ends.
+    load_again: bool = false,
+    /// A write stopped the count: it starts again when it has stopped.
+    count_again: bool = false,
+    /// Its place in `Env.table_tabs`.
+    node: std.DoublyLinkedList.Node = .{},
+    /// The session reconnected while a read ran: its connection goes after.
+    conn_stale: bool = false,
+    /// A second connection failed to open: reads stay on the session's.
+    no_own_conn: bool = false,
     /// `Dialect.key_first` was applied to `has_row_id`.
     row_id_settled: bool = false,
     filters: FilterBar = .{},
@@ -117,11 +113,14 @@ pub const TableTab = struct {
         for (page_sizes, 0..) |n, i| if (n == t.page_size) {
             t.page_choice = i;
         };
+        env.table_tabs.append(&t.node);
         return t;
     }
 
     pub fn destroy(t: *TableTab) void {
         const gpa = t.env.gpa;
+        t.env.table_tabs.remove(&t.node);
+        if (t.job) |j| load.abandon(j) else if (t.conn) |c| c.close();
         t.exporter.deinit(gpa);
         if (t.rs) |*rs| rs.deinit();
         t.grid.deinit();
@@ -153,104 +152,11 @@ pub const TableTab = struct {
     /// Reads the page again, as the filter, the sort and the page say;
     /// pending changes are dropped.
     pub fn reload(t: *TableTab) void {
-        const gpa = t.env.gpa;
-        t.loaded = true;
-        t.error_text.clearRetainingCapacity();
-        var arena: std.heap.ArenaAllocator = .init(gpa);
-        defer arena.deinit();
-        const a = arena.allocator();
-        const conn = t.env.conn;
-        const table = conn.quoteIdent(a, t.name) catch return;
-        const where = std.mem.trim(u8, t.applied.items, " \t\r\n");
-        if (!t.described) {
-            t.described = true;
-            _ = t.keys.reset(.retain_capacity);
-            t.foreign = conn.foreignKeys(t.keys.allocator(), t.name) catch &.{};
-            t.info = conn.columns(t.keys.allocator(), t.name) catch &.{};
-            t.comments = conn.comments(t.keys.allocator(), t.name) catch &.{};
-        }
-        if (conn.dialect.key_first and !t.row_id_settled) {
-            t.row_id_settled = true;
-            for (t.info) |info| if (info.primary_key) {
-                t.has_row_id = false;
-            };
-        }
-
-        const slow = conn.dialect.counts_slowly and !t.count_wanted;
-        t.count_wanted = false;
-        if (slow) {
-            if (t.count_kind != .exact) {
-                const estimate = if (where.len == 0) conn.estimateRows(t.name) else null;
-                t.total = estimate orelse 0;
-                t.count_kind = if (estimate != null) .estimate else .unknown;
-            }
-        } else {
-            // The count first, which also checks the filter.
-            const count_sql = if (where.len > 0)
-                std.fmt.allocPrint(a, "SELECT count(*) AS mydb_count__ FROM {s} WHERE {s}", .{ table, where }) catch return
-            else
-                std.fmt.allocPrint(a, "SELECT count(*) AS mydb_count__ FROM {s}", .{table}) catch return;
-            if (conn.run(gpa, count_sql, &.{})) |res| {
-                var r = res;
-                defer r.deinit();
-                t.total = if (r.row_count > 0) std.fmt.parseInt(usize, r.cell(0, 0).text, 10) catch 0 else 0;
-                t.count_kind = .exact;
-            } else |_| {
-                t.setError(conn.lastError());
-                return;
-            }
-        }
-        if (t.count_kind == .exact) t.page = std.math.clamp(t.page, 1, t.pageCount());
-
-        var sql: std.ArrayList(u8) = .empty;
-        sql.appendSlice(a, driver.selectFrom(a, conn.dialect, table, t.has_row_id, row_id_column) catch return) catch return;
-        if (where.len > 0) sql.print(a, " WHERE {s}", .{where}) catch return;
-        const by = t.orderBy(a);
-        if (by) |o| sql.print(a, " ORDER BY {s}", .{o}) catch return;
-        const offset = (t.page - 1) * t.page_size;
-        switch (conn.dialect.paging) {
-            .limit => sql.print(a, " LIMIT {d} OFFSET {d}", .{ t.page_size, offset }) catch return,
-            .offset_fetch, .fetch_first => {
-                if (by == null and conn.dialect.paging == .offset_fetch) sql.appendSlice(a, " ORDER BY (SELECT NULL)") catch return;
-                sql.print(a, " OFFSET {d} ROWS FETCH NEXT {d} ROWS ONLY", .{ offset, t.page_size }) catch return;
-            },
-            .rownum => {},
-        }
-        const page_sql = if (conn.dialect.paging == .rownum) driver.pageByRownum(a, sql.items, offset, t.page_size) catch return else sql.items;
-
-        const t0 = t.env.now();
-        var res = conn.run(gpa, page_sql, &.{}) catch {
-            // A view, or a table WITHOUT ROWID: read it without row ids. A bad
-            // filter fails that way too, and says nothing about the row ids.
-            if (t.has_row_id) {
-                t.has_row_id = false;
-                t.reload();
-                if (t.error_text.items.len > 0) t.has_row_id = true;
-                return;
-            }
-            t.setError(conn.lastError());
-            return;
-        };
-        res.elapsed_ms = t.env.since(t0);
-        if (conn.dialect.counts_slowly) {
-            // Past the end, as a high estimate lets a page be: count, and clamp.
-            if (res.row_count == 0 and offset > 0 and slow) {
-                res.deinit();
-                t.count_wanted = true;
-                return t.reload();
-            }
-            const known = totalAfterPage(t.count_kind, t.total, offset, res.row_count, t.page_size);
-            t.total = known.total;
-            t.count_kind = known.kind;
-        }
-        if (t.rs) |*old| old.deinit();
-        t.rs = res;
-        t.changes.reset(res.row_count, res.columns.len);
-        t.grid.editing = null;
+        load.start(t);
     }
 
     /// The ORDER BY of the header's sort, if any.
-    fn orderBy(t: *TableTab, a: std.mem.Allocator) ?[]const u8 {
+    pub fn orderBy(t: *TableTab, a: std.mem.Allocator) ?[]const u8 {
         const s = t.grid.state.sort orelse return null;
         const rs = if (t.rs) |*r| r else return null;
         const col = grid_mod.Grid.columnOf(s.column) orelse return null;
@@ -269,6 +175,8 @@ pub const TableTab = struct {
     /// primary key in the result), on a connection that writes.
     pub fn editable(t: *const TableTab) bool {
         if (t.kind != .table or t.env.saved.level() == .read_only) return false;
+        // The rows shown are about to go, and their changes with them.
+        if (t.loading()) return false;
         // ClickHouse changes rows by mutations, not UPDATE: read-only here.
         if (t.env.saved.kind == .clickhouse) return false;
         // A mask can't be written back, or find its row.
@@ -311,9 +219,37 @@ pub const TableTab = struct {
         return rs.columnIndex(row_id_column);
     }
 
-    fn setError(t: *TableTab, msg: []const u8) void {
+    pub fn setError(t: *TableTab, msg: []const u8) void {
         t.error_text.clearRetainingCapacity();
         t.error_text.appendSlice(t.env.gpa, msg) catch {};
+    }
+
+    /// Rows are on their way: what shows now is about to be replaced.
+    pub fn loading(t: *const TableTab) bool {
+        const j = t.job orelse return false;
+        return j.stage == .page or t.load_again;
+    }
+
+    fn counting(t: *const TableTab) bool {
+        const j = t.job orelse return false;
+        return j.stage == .count;
+    }
+
+    /// Stops a count running, whose locks a write must not wait for.
+    pub fn stopCount(t: *TableTab) void {
+        if (t.counting()) t.job.?.cancel();
+    }
+
+    /// Forgets the tab's own connection (the session reconnected); the next
+    /// read opens another.
+    pub fn dropConnection(t: *TableTab) void {
+        t.no_own_conn = false;
+        if (t.job != null) {
+            t.conn_stale = true;
+            return;
+        }
+        if (t.conn) |c| c.close();
+        t.conn = null;
     }
 
     /// Counts the rows under the filter, which can take a while.
@@ -322,7 +258,7 @@ pub const TableTab = struct {
         t.moved(t.page, t.grid.state.sort);
     }
 
-    fn pageCount(t: *const TableTab) usize {
+    pub fn pageCount(t: *const TableTab) usize {
         return @max(1, std.math.divCeil(usize, t.total, t.page_size) catch 1);
     }
 
@@ -339,6 +275,7 @@ pub const TableTab = struct {
     /// A move to another page, sort or filter: with changes pending, asks
     /// first (`leave`).
     fn moved(t: *TableTab, page: usize, sort: ?ui.TableSort) void {
+        t.keep_count = t.count_kind == .exact and !t.count_wanted;
         if (!t.changes.dirty()) return t.reload();
         t.before = .{ .page = page, .sort = sort, .filter = false };
         t.editor.leave_alert.show();
@@ -349,11 +286,13 @@ pub const TableTab = struct {
         const before = t.before orelse return;
         t.before = null;
         if (discard) return t.reload();
+        t.keep_count = false;
         t.page = before.page;
         t.grid.state.sort = before.sort;
     }
 
     pub fn view(t: *TableTab, c: *ui.Context) void {
+        load.poll(t);
         if (!t.loaded) t.reload();
         const th = c.theme;
         ui.column(c, .{ .width = .fill, .height = .fill });
@@ -438,7 +377,7 @@ pub const TableTab = struct {
             ui.spacer(c);
             return;
         }
-        const rs = if (t.rs) |*r| r else return;
+        const rs = if (t.rs) |*r| r else return t.firstLoad(c);
         const page_before = t.page;
         const sort_before = t.grid.state.sort;
         ui.column(c, .{ .width = .fill, .grow = 1, .height = .fill });
@@ -472,6 +411,16 @@ pub const TableTab = struct {
         actions.shortcuts(t, c);
     }
 
+    /// A read that stays quick shows nothing; a slower one, the rows to come.
+    fn firstLoad(t: *TableTab, c: *ui.Context) void {
+        const j = t.job orelse return;
+        const waited: f32 = @floatFromInt(t.env.since(j.started));
+        if (waited < slow_ms) return c.frameIn((slow_ms - waited) / 1000);
+        ui.column(c, .{ .width = .fill, .grow = 1, .padding = .all(16), .gap = 12 });
+        defer ui.end(c);
+        for (0..12) |_| ui.skeleton(c, .{ .height = 14, .radius = 4 });
+    }
+
     /// The pager; true when the page or its size changed.
     fn footer(t: *TableTab, c: *ui.Context) bool {
         const th = c.theme;
@@ -486,12 +435,15 @@ pub const TableTab = struct {
             .estimate => ui.textf(c, .{ .size = 12, .color = th.muted }, "~{d} rows · {d} shown · {d} ms", .{ t.total, shown, ms }),
             .unknown => ui.textf(c, .{ .size = 12, .color = th.muted }, "{d}+ rows · {d} shown · {d} ms", .{ t.total -| 1, shown, ms }),
         }
-        if (t.count_kind != .exact) {
+        if (t.loading()) ui.spinner(c, .{ .size = 12 });
+        if (t.counting()) {
+            ui.text(c, "counting…", .{ .size = 12, .color = th.muted });
+        } else if (t.count_kind != .exact) {
             const count = ui.button(c, "Count", .{ .size = 11, .variant = .ghost });
             if (count.clicked) t.countNow();
-            ui.tooltip(c, count, "Runs count(*). On a big table the app waits until it ends.");
+            ui.tooltip(c, count, "Runs count(*), in the background.");
         }
-        if (!t.editable()) ui.badge(c, "read-only", th.warning);
+        if (!t.editable() and !t.loading()) ui.badge(c, "read-only", th.warning);
         if (t.rs) |*rs| if (rs.anyMasked()) ui.badge(c, "masked", th.warning);
         if (t.foreign.len > 0) ui.textf(c, .{ .size = 11, .color = th.accent }, "{d} foreign key(s)", .{t.foreign.len});
         ui.spacer(c);
