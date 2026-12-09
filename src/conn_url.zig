@@ -30,6 +30,7 @@ const schemes = [_]struct { name: []const u8, kind: driver.Kind }{
     .{ .name = "mssql", .kind = .mssql },
     .{ .name = "sqlserver", .kind = .mssql },
     .{ .name = "oracle", .kind = .oracle },
+    .{ .name = "seaweedfs", .kind = .seaweedfs },
     .{ .name = "sqlite", .kind = .sqlite },
     .{ .name = "duckdb", .kind = .duckdb },
 };
@@ -165,6 +166,10 @@ test "connection urls" {
     try testing.expectEqualStrings("master", (try parse(a, "sqlserver://h:1433?database=master")).?.database);
     try testing.expectEqualStrings("C:/data/x.db", (try parse(a, "sqlite:///C:/data/x.db")).?.path);
     try testing.expectEqualStrings("/data/x.db", (try parse(a, "sqlite:///data/x.db")).?.path);
+
+    const weed = (try parse(a, "seaweedfs://filer:8888/buckets/photos")).?;
+    try testing.expectEqual(driver.Kind.seaweedfs, weed.kind);
+    try testing.expectEqualStrings("buckets/photos", weed.database);
 
     try testing.expect((try parse(a, "http://example.com")) == null);
     try testing.expect((try parse(a, "not a url")) == null);

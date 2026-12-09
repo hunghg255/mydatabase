@@ -234,6 +234,9 @@ test {
     _ = @import("mcp_server.zig");
     _ = @import("redis_driver.zig");
     _ = @import("redis_test.zig");
+    _ = @import("seaweed_driver.zig");
+    _ = @import("seaweed_command.zig");
+    _ = @import("seaweed_test.zig");
     _ = @import("clickhouse_driver.zig");
     _ = @import("vim.zig");
     _ = @import("bson.zig");

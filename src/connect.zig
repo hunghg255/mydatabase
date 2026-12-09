@@ -15,6 +15,7 @@ const ChConn = @import("clickhouse_driver.zig").ChConn;
 const MongoConn = @import("mongo_driver.zig").MongoConn;
 const CassConn = @import("cassandra_driver.zig").CassConn;
 const MssqlConn = @import("mssql_driver.zig").MssqlConn;
+const SeaweedConn = @import("seaweed_driver.zig").SeaweedConn;
 const OracleConn = @import("oracle_driver.zig").OracleConn;
 
 const service = "mydatabase";
@@ -195,6 +196,23 @@ fn openEngine(gpa: std.mem.Allocator, io: std.Io, saved: store_mod.Saved, pw: ?[
                 .password = pw orelse kept orelse "",
                 .database = saved.database,
                 // HTTPS only when asked: a plain port answers plain HTTP.
+                .https = saved.tls == .require or saved.tls == .verify,
+            }, &failure.buf, &len) catch {
+                failure.len = len;
+                return null;
+            };
+        },
+        .seaweedfs => {
+            const kept = if (pw == null) password(gpa, saved.id) else null;
+            defer if (kept) |k| gpa.free(k);
+            var len: usize = 0;
+            return SeaweedConn.open(gpa, io, .{
+                .host = if (saved.host.len > 0) saved.host else "localhost",
+                .port = if (saved.port > 0) saved.port else 8888,
+                .user = saved.user,
+                .password = pw orelse kept orelse "",
+                .folder = saved.database,
+                // HTTPS only when asked: a filer by itself speaks plain HTTP.
                 .https = saved.tls == .require or saved.tls == .verify,
             }, &failure.buf, &len) catch {
                 failure.len = len;

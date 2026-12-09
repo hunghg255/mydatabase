@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 mydatabase is a native desktop database client (SQLite, PostgreSQL, MySQL,
-SQL Server, Oracle, Redis, ClickHouse, MongoDB, DuckDB, Cassandra) written in
+SQL Server, Oracle, Redis, ClickHouse, MongoDB, DuckDB, Cassandra, SeaweedFS) written in
 **Zig 0.17.0** on top of the sibling framework **myzig** (`../myzig`, a path
 dependency in `build.zig.zon`). The UI is myzig's GPU-drawn immediate-mode UI
 (`myzig.ui`). There is no webview and no JavaScript. It is modeled on TablePro,
@@ -66,6 +66,10 @@ Drivers:
   in `key_tab.zig`.
 - `clickhouse_driver.zig` uses the HTTP interface through
   `std.http.Client`.
+- `seaweed_driver.zig` uses a SeaweedFS filer's HTTP interface. Its "tables"
+  are the entries of a folder, its "schemas" the folders, and its statements
+  command lines (`seaweed_command.zig`, which also judges them for Safe Mode).
+  `Kind.sql()` is false for it.
 - `mongo_driver.zig` and `bson.zig` speak OP_MSG. Statements are
   mongosh-style calls (`db.users.find({...})`) turned into commands.
   `Kind.sql()` is false for it, and a collection opens as a query tab.
@@ -113,7 +117,7 @@ add it to `Kind` and to `connect.open`.
 
 The drivers are tested against in-process fake servers (`pg_test.zig`,
 `mysql_test.zig`, `redis_test.zig`, `mongo_test.zig`, `cassandra_test.zig`,
-`mssql_test.zig`).
+`mssql_test.zig`, `seaweed_test.zig`).
 
 **Shared state**: `env.zig`'s `Env` is what every tab of a session shares: the
 conn, store, toasts, window, clock and the `background` flag. Use `Env.run` or

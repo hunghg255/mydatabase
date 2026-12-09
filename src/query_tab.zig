@@ -120,8 +120,8 @@ pub const QueryTab = struct {
     pub fn statements(q: *QueryTab, a: std.mem.Allocator, scope: Scope) []const []const u8 {
         const text = q.code.area.text(a);
         const sel = q.code.area.sel;
-        // Redis: a command a line.
-        if (q.env.saved.kind == .redis) return redisLines(a, text, sel, scope);
+        // Redis and SeaweedFS: a command a line.
+        if (q.env.saved.kind == .redis or q.env.saved.kind == .seaweedfs) return redisLines(a, text, sel, scope);
         var src = text;
         if (scope == .current and sel.hi() > sel.lo()) src = text[sel.lo()..@min(sel.hi(), text.len)];
         const all = (if (q.env.saved.kind == .oracle) @import("oracle_sql.zig").split(a, src) else sqlsplit.split(a, src)) catch return &.{};
@@ -163,6 +163,7 @@ pub const QueryTab = struct {
         if (q.job != null or stmts.len == 0) return;
         const verdict = switch (q.env.saved.kind) {
             .redis => redisVerdict(q.env.saved.level(), stmts),
+            .seaweedfs => @import("seaweed_command.zig").verdict(q.env.saved.level(), stmts),
             .mongodb => mongoVerdict(q.env.saved.level(), stmts),
             else => safety.verdictAll(q.env.saved.level(), stmts),
         };

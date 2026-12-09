@@ -8,7 +8,7 @@
 
 - **Native thật sự:** viết bằng Zig 0.17 trên framework myzig, giao diện vẽ bằng GPU. Không có webview, không có JavaScript trong app.
 - **Gọn nhẹ:** bản release trên Windows chỉ một file exe vài MB, không cần cài runtime.
-- **Tự viết driver:** PostgreSQL, MySQL/MariaDB, SQL Server, Redis, ClickHouse, MongoDB và Cassandra nói trực tiếp giao thức mạng bằng Zig, không cần client library.
+- **Tự viết driver:** PostgreSQL, MySQL/MariaDB, SQL Server, Redis, ClickHouse, MongoDB, Cassandra và SeaweedFS nói trực tiếp giao thức mạng bằng Zig, không cần client library.
 - **Không gọi về máy chủ nào của app:** không có tài khoản, không đăng nhập, không gửi thông tin sử dụng. Mọi thứ nằm trên máy bạn.
 
 ## App làm được gì

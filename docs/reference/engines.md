@@ -10,6 +10,7 @@
 | **ClickHouse** | Giao diện HTTP | Chỉ đọc | Sửa cấu trúc chưa viết theo cú pháp của ClickHouse |
 | **DuckDB** | C API, nạp lúc chạy | Có | Mỗi file chỉ một kết nối |
 | **Redis** | RESP2 | Duyệt khóa | Lệnh gõ trong trình soạn |
+| **SeaweedFS** | Filer HTTP (cổng 8888) | Duyệt thư mục | Lệnh `ls`, `cat`, `upload`... gõ trong trình soạn |
 | **MongoDB** | OP_MSG, SCRAM-SHA-256 | Dạng query | Viết kiểu mongosh |
 | **Cassandra** | CQL native v4 | Dạng query | Mở `SELECT ... LIMIT` vì CQL không phân trang theo offset |
 

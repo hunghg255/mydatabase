@@ -33,7 +33,7 @@ pub fn sidebar(s: *Session, c: *ui.Context) void {
     }
     if (s.saved.kind.sql() and q.len == 0) shortcutRows(s, c);
     ui.row(c, .{ .width = .fill, .padding = .{ .left = 12, .right = 8, .bottom = 4 }, .align_items = .center });
-    ui.textf(c, .{ .size = 11, .weight = .semibold, .color = th.muted }, "{s} · {d}", .{ if (s.saved.kind.sql()) "TABLES" else "KEYS", shown.items.len });
+    ui.textf(c, .{ .size = 11, .weight = .semibold, .color = th.muted }, "{s} · {d}", .{ if (s.saved.kind.sql()) "TABLES" else if (s.saved.kind == .seaweedfs) "FILES" else "KEYS", shown.items.len });
     ui.spacer(c);
     if (!s.saved.read_only and s.saved.kind.tableTabs() and ui.button(c, "", .{ .icon = "plus", .size = 11, .variant = .ghost }).clicked) s.creator.startCreate(s.env.conn.dialect);
     ui.end(c);

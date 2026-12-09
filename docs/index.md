@@ -16,7 +16,7 @@ hero:
       link: /guide/quick-start
 features:
   - title: 10 loại cơ sở dữ liệu
-    details: SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, Redis, ClickHouse, MongoDB, DuckDB và Cassandra trong cùng một app.
+    details: SQLite, PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, Redis, ClickHouse, MongoDB, DuckDB, Cassandra và SeaweedFS trong cùng một app.
   - title: An toàn với dữ liệu thật
     details: Safe Mode cho từng kết nối, che cột nhạy cảm, mật khẩu nằm trong kho bảo mật của hệ điều hành.
   - title: Sửa dữ liệu có kiểm soát

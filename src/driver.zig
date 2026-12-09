@@ -15,6 +15,7 @@ pub const Kind = enum {
     cassandra,
     mssql,
     oracle,
+    seaweedfs,
 
     /// A database in a local file (no host, user or password).
     pub fn file(k: Kind) bool {
@@ -33,12 +34,13 @@ pub const Kind = enum {
             .cassandra => "Cassandra",
             .mssql => "SQL Server",
             .oracle => "Oracle",
+            .seaweedfs => "SeaweedFS",
         };
     }
 
-    /// Speaks SQL (Redis takes commands).
+    /// Speaks SQL (Redis and SeaweedFS take commands).
     pub fn sql(k: Kind) bool {
-        return k != .redis and k != .mongodb;
+        return k != .redis and k != .mongodb and k != .seaweedfs;
     }
 
     /// Tables open as table tabs, paged and edited (CQL can't page by
@@ -69,6 +71,7 @@ pub const Kind = enum {
             .cassandra => 9042,
             .mssql => 1433,
             .oracle => 1521,
+            .seaweedfs => 8888,
         };
     }
 };

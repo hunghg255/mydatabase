@@ -2,7 +2,7 @@
 
 A native database client written in Zig with [myzig](../myzig). The UI is drawn
 by myzig on the GPU, with no webview and no JavaScript. The PostgreSQL,
-MySQL/MariaDB, SQL Server, Redis, ClickHouse, MongoDB and Cassandra drivers are pure Zig:
+MySQL/MariaDB, SQL Server, Redis, ClickHouse, MongoDB, Cassandra and SeaweedFS drivers are pure Zig:
 no C, and no client library to install. SQLite, DuckDB and Oracle use the
 library on the system, loaded at run time. It is modeled on [TablePro](https://github.com/TableProApp/TablePro), but none
 of TablePro's code is used. A few of its free features aren't here: see
@@ -18,6 +18,8 @@ of TablePro's code is used. A few of its free features aren't here: see
   grid), MongoDB (OP_MSG and SCRAM-SHA-256; mongosh-style
   `db.users.find({...})`, insert/update/delete, aggregate), DuckDB (its C
   API from `duckdb.dll` / `libduckdb`, or the path in `MYDATABASE_DUCKDB`)
+  SeaweedFS (the filer's HTTP interface: a folder browser, `ls`, `cat`,
+  `upload` and more in the editor),
   Cassandra (native protocol v4, PasswordAuthenticator, paged results,
   keyspaces as schemas), SQL Server (TDS 7.4, SQL Server logins, TLS
   inside PRELOGIN, OFFSET/FETCH paging, Stop by attention) and Oracle (OCI

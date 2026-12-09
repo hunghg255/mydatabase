@@ -63,8 +63,12 @@ Join Builder coi mỗi cột khóa là một quan hệ riêng. Với khóa gồm
 
 Thanh bên liệt kê routine và trigger. Bấm đúp để mở định nghĩa trong trình soạn.
 
-## Redis và MongoDB
+## Redis, SeaweedFS và MongoDB
 
 - **Redis:** khóa nằm ở thanh bên, mỗi loại có giao diện riêng, lệnh gõ trong trình soạn.
+- **SeaweedFS:** nối vào filer. Thanh bên liệt kê thư mục đang chọn, ô chọn phía trên để sang thư mục khác. Mỗi dòng một lệnh:
+  - Đọc: `ls [thư mục] [*.jpg]`, `stat <đường dẫn>`, `cat <file>`, `download <file> <file trên máy>`.
+  - Ghi: `mkdir`, `mv <từ> <đến>`, `rm [-r]`, `upload <file trên máy> <đường dẫn>`. `rm` và `upload` luôn hỏi trước.
+  - Đường dẫn có dấu cách thì đặt trong ngoặc kép. Không có User thì mật khẩu được gửi làm JWT.
 - **MongoDB:** viết kiểu mongosh như `db.users.find({...})`, hỗ trợ insert, update, delete, aggregate.
 - **Cassandra:** bảng mở dưới dạng query, vì CQL không phân trang theo offset.

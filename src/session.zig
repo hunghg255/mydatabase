@@ -231,6 +231,23 @@ pub const Session = struct {
             q.run(.all);
             return;
         }
+        if (s.saved.kind == .seaweedfs) {
+            // A folder is listed and a file shown, in a query tab, run at once.
+            var arena: std.heap.ArenaAllocator = .init(s.env.gpa);
+            defer arena.deinit();
+            const a = arena.allocator();
+            const line = @import("seaweed_command.zig").opening(a, s.schemas.current, name) catch return;
+            // Opened before: its tab, read again.
+            for (s.tabs.items, 0..) |t, i| if (t == .query and std.mem.eql(u8, t.query.code.area.text(a), line)) {
+                s.active = i;
+                return t.query.run(.all);
+            };
+            s.newQuery(line);
+            const q = s.tabs.items[s.tabs.items.len - 1].query;
+            q.want_focus = false;
+            q.run(.all);
+            return;
+        }
         if (s.saved.kind == .cassandra) {
             // A table: its rows in a query tab, run at once.
             const q_name = s.env.conn.quoteIdent(s.env.gpa, name) catch return;

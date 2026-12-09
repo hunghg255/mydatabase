@@ -47,8 +47,8 @@ fn groupsOf(a: std.mem.Allocator, store: *store_mod.Store) []const []const u8 {
     return out.items;
 }
 
-const kinds = [_]driver.Kind{ .sqlite, .postgres, .mysql, .oracle, .mssql, .redis, .clickhouse, .mongodb, .duckdb, .cassandra };
-const kind_labels = [_][]const u8{ "SQLite", "PostgreSQL", "MySQL / MariaDB", "Oracle", "SQL Server", "Redis", "ClickHouse", "MongoDB", "DuckDB", "Cassandra" };
+const kinds = [_]driver.Kind{ .sqlite, .postgres, .mysql, .oracle, .mssql, .redis, .clickhouse, .mongodb, .duckdb, .cassandra, .seaweedfs };
+const kind_labels = [_][]const u8{ "SQLite", "PostgreSQL", "MySQL / MariaDB", "Oracle", "SQL Server", "Redis", "ClickHouse", "MongoDB", "DuckDB", "Cassandra", "SeaweedFS" };
 
 const max_mask_rules = 32;
 const conn_url = @import("conn_url.zig");
@@ -449,6 +449,7 @@ pub const Welcome = struct {
             }
             @import("welcome_tunnel.zig").view(w, c, &form, store);
             if (kind == .oracle) ui.text(c, "Database is the service name (orclpdb), or sid:NAME for a SID. Needs Oracle Instant Client (oci.dll). A wrong password counts toward locking the user. TLS Require uses TCPS, with the client's wallet.", .{ .size = 11, .color = th.muted, .wrap = true });
+            if (kind == .seaweedfs) ui.text(c, "Host and Port are the filer's (8888). Database is the folder to start in. With User empty, the password is sent as the filer's JWT; a filer without login needs neither.", .{ .size = 11, .color = th.muted, .wrap = true });
             if (!kind.available()) ui.text(c, "This engine's driver isn't in this build yet.", .{ .size = 12, .color = th.warning, .wrap = true });
             ui.text(c, "The password is kept in the system's credential store. Verify checks the server's certificate against the system's trusted roots.", .{ .size = 11, .color = th.muted, .wrap = true });
         }
